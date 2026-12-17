@@ -238,6 +238,11 @@
           <span>Paquete Dominical (IA)</span>
         </button>
 
+        <button onclick="adjustStreak()" title="Ajustar racha y récord" class="h-[38px] px-3 rounded-xl bg-espuma dark:bg-nocheTarjeta hover:bg-crema/50 dark:hover:bg-piedra/60 border border-crema dark:border-nocheBorde text-xs font-medium transition inline-flex items-center gap-1.5">
+          <i class="fa-solid fa-fire text-terracota dark:text-tierra"></i>
+          <span class="hidden xl:inline">Ajustar racha</span>
+        </button>
+
         <button onclick="downloadBackup()" title="Exportar Backup (.json)" class="h-[38px] px-3 rounded-xl bg-espuma dark:bg-nocheTarjeta hover:bg-crema/50 dark:hover:bg-piedra/60 border border-crema dark:border-nocheBorde text-xs font-medium transition inline-flex items-center gap-1.5">
           <i class="fa-solid fa-download text-verdemar dark:text-pizarra"></i>
           <span class="hidden xl:inline">Exportar</span>
@@ -3075,6 +3080,13 @@
         return 0;
       }
 
+      if (appState.streakAdjustment && Number.isFinite(appState.streakAdjustment.baseDays)) {
+        const base = new Date(appState.streakAdjustment.baseDateKey + 'T00:00:00');
+        const today = new Date(); today.setHours(0,0,0,0);
+        const elapsed = Math.max(0, Math.floor((today - base) / (1000 * 60 * 60 * 24)));
+        return appState.streakAdjustment.baseDays + elapsed;
+      }
+
       let consecutive = 0;
       const cursor = new Date();
       if (!todayLog || todayLog.status !== 'clean') {
@@ -3095,6 +3107,23 @@
       const start = new Date(appState.streakStartDate).getTime();
       const diffDays = Math.floor(Math.max(0, Date.now() - start) / (1000 * 60 * 60 * 24));
       return Math.max(consecutive, todayLog && todayLog.status === 'clean' ? Math.max(1, consecutive) : diffDays);
+    }
+
+    function adjustStreak() {
+      const current = calculateCleanDays();
+      const inputCurrent = prompt('Días limpios actuales (racha):', current);
+      if (inputCurrent === null) return;
+      const inputBest = prompt('Racha récord (días):', appState.bestStreak || current);
+      if (inputBest === null) return;
+      const baseDays = Math.max(0, Math.floor(Number(inputCurrent)));
+      const best = Math.max(baseDays, Math.floor(Number(inputBest)) || 0);
+      if (!Number.isFinite(baseDays)) { showToast('Número no válido.', 'error'); return; }
+      appState.streakAdjustment = { baseDays, baseDateKey: getLocalDateKey(new Date()) };
+      appState.bestStreak = best;
+      appState.streakStartDate = new Date(Date.now() - baseDays * 24 * 60 * 60 * 1000).toISOString();
+      saveState();
+      renderAll();
+      showToast(`Racha ajustada: ${baseDays} días (récord ${best}).`);
     }
 
     function markTodayClean() {
@@ -3700,6 +3729,7 @@
       });
 
       appState.streakStartDate = new Date().toISOString();
+      appState.streakAdjustment = null;
 
       saveState();
       closeRelapseModal();
