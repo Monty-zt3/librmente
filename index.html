@@ -3111,19 +3111,39 @@
 
     function adjustStreak() {
       const current = calculateCleanDays();
-      const inputCurrent = prompt('Días limpios actuales (racha):', current);
-      if (inputCurrent === null) return;
-      const inputBest = prompt('Racha récord (días):', appState.bestStreak || current);
-      if (inputBest === null) return;
-      const baseDays = Math.max(0, Math.floor(Number(inputCurrent)));
-      const best = Math.max(baseDays, Math.floor(Number(inputBest)) || 0);
-      if (!Number.isFinite(baseDays)) { showToast('Número no válido.', 'error'); return; }
-      appState.streakAdjustment = { baseDays, baseDateKey: getLocalDateKey(new Date()) };
-      appState.bestStreak = best;
-      appState.streakStartDate = new Date(Date.now() - baseDays * 24 * 60 * 60 * 1000).toISOString();
-      saveState();
-      renderAll();
-      showToast(`Racha ajustada: ${baseDays} días (récord ${best}).`);
+      let modal = document.getElementById('adjustStreakModal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'adjustStreakModal';
+        modal.className = 'fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4';
+        modal.innerHTML = `<div class="bg-espuma dark:bg-nocheTarjeta rounded-2xl p-5 w-full max-w-sm shadow-xl">
+          <h3 class="font-serif text-lg font-semibold text-carbon dark:text-arena mb-3">Ajustar racha</h3>
+          <label class="block text-xs font-semibold mb-1">Días limpios actuales</label>
+          <input id="adjustStreakCurrent" type="number" min="0" class="w-full mb-3 px-3 py-2 rounded-xl border border-crema dark:border-nocheBorde bg-transparent">
+          <label class="block text-xs font-semibold mb-1">Racha récord</label>
+          <input id="adjustStreakBest" type="number" min="0" class="w-full mb-4 px-3 py-2 rounded-xl border border-crema dark:border-nocheBorde bg-transparent">
+          <div class="flex gap-2">
+            <button id="adjustStreakCancel" class="flex-1 py-2.5 rounded-xl border border-crema dark:border-nocheBorde text-xs font-semibold">Cancelar</button>
+            <button id="adjustStreakSave" class="flex-1 py-2.5 rounded-xl bg-verdemar text-espuma text-xs font-semibold">Guardar</button>
+          </div>
+        </div>`;
+        document.body.appendChild(modal);
+        modal.querySelector('#adjustStreakCancel').onclick = () => modal.classList.add('hidden');
+        modal.querySelector('#adjustStreakSave').onclick = () => {
+          const baseDays = Math.max(0, Math.floor(Number(document.getElementById('adjustStreakCurrent').value)) || 0);
+          const best = Math.max(baseDays, Math.floor(Number(document.getElementById('adjustStreakBest').value)) || 0);
+          appState.streakAdjustment = { baseDays, baseDateKey: getLocalDateKey(new Date()) };
+          appState.bestStreak = best;
+          appState.streakStartDate = new Date(Date.now() - baseDays * 24 * 60 * 60 * 1000).toISOString();
+          saveState();
+          renderAll();
+          modal.classList.add('hidden');
+          showToast(`Racha ajustada: ${baseDays} días (récord ${best}).`);
+        };
+      }
+      document.getElementById('adjustStreakCurrent').value = current;
+      document.getElementById('adjustStreakBest').value = appState.bestStreak || current;
+      modal.classList.remove('hidden');
     }
 
     function markTodayClean() {
