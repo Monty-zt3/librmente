@@ -484,6 +484,29 @@
         <div id="todayHabitsList" class="space-y-2.5"></div>
       </section>
 
+      <!-- CUADERNO SEMANAL (tracker de papel de Mathias) -->
+      <section class="card-transition bg-espuma dark:bg-nocheTarjeta border border-crema dark:border-nocheBorde rounded-[16px] p-[24px] shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-crema/80 dark:border-nocheBorde">
+          <div>
+            <span class="text-[10px] font-bold uppercase tracking-widest text-terracota dark:text-tierra">Cuaderno Semanal</span>
+            <h2 class="font-serif text-xl font-semibold text-carbon dark:text-arena mt-0.5">Mi semana en papel, aquí</h2>
+            <p class="text-xs text-piedra dark:text-crema/70 mt-0.5">
+              Toca una casilla para marcar: <strong class="text-amber-600">✓ hecho</strong> · <strong>○ reposo / no programado</strong> · <strong class="text-red-500">✕ saltado</strong> · vacío.
+            </p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button onclick="moveWeeklyGridWeek(-1)" class="h-[38px] w-[38px] rounded-xl bg-arena dark:bg-nocheFondo hover:bg-crema/70 border border-crema dark:border-nocheBorde text-sm font-bold text-carbon dark:text-arena transition" title="Semana anterior">‹</button>
+            <button onclick="moveWeeklyGridWeek(0)" class="h-[38px] px-3.5 rounded-xl bg-arena dark:bg-nocheFondo hover:bg-crema/70 border border-crema dark:border-nocheBorde text-xs font-semibold text-carbon dark:text-arena transition">Esta semana</button>
+            <button onclick="moveWeeklyGridWeek(1)" class="h-[38px] w-[38px] rounded-xl bg-arena dark:bg-nocheFondo hover:bg-crema/70 border border-crema dark:border-nocheBorde text-sm font-bold text-carbon dark:text-arena transition" title="Semana siguiente">›</button>
+          </div>
+        </div>
+        <p id="weeklyGridTitle" class="text-xs font-bold text-piedra dark:text-crema/70 mb-3"></p>
+        <div class="overflow-x-auto">
+          <div id="weeklyGridTable" class="min-w-[520px]"></div>
+        </div>
+        <p id="weeklyGridSummary" class="text-[11px] text-piedra dark:text-crema/70 mt-3"></p>
+      </section>
+
       <!-- ABAJO: INCUBADORA DE 21 DÍAS + HIELITOS ADAPTATIVOS -->
       <section class="card-transition bg-espuma dark:bg-nocheTarjeta border border-crema dark:border-nocheBorde rounded-[16px] p-[24px] shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 mb-4 border-b border-crema/80 dark:border-nocheBorde">
@@ -2225,6 +2248,7 @@
       renderWaterTank();
       renderHoyPulseBars();
       renderLevelHeader();
+      renderWeeklyGrid();
     }
 
     function renderWaterTank() {
@@ -3230,6 +3254,122 @@
         }
       });
       return { conquered, matchedAlerts, totalGuarded };
+    }
+
+    // =========================================================================
+    // CUADERNO SEMANAL: grilla de hábitos como el tracker de papel de Mathias
+    // check = hecho, circle = reposo/no programado, x = saltado, '' = vacío
+    // Vive en appState.weeklyHabitGrid, así se guarda y sincroniza con el resto.
+    // =========================================================================
+    const WEEKLY_GRID_HABITS = ['Cama','Cuerpo','Medito','Estudio','Anki','Lettura','Freestyle','Frista','Immersion','CPR'];
+    const WEEKLY_GRID_SEED_WEEK = '2026-12-14';
+    const WEEKLY_GRID_SEED = {
+      Cama:      ['check','check','check','check','check','check','check'],
+      Cuerpo:    ['check','check','check','circle','check','circle','x'],
+      Medito:    ['check','check','check','check','check','check',''],
+      Estudio:   ['check','check','check','check','check','check',''],
+      Anki:      ['x','check','x','check','x','x',''],
+      Lettura:   ['check','x','x','x','x','x',''],
+      Freestyle: ['check','check','check','','check','x',''],
+      Frista:    ['check','x','check','x','x','x',''],
+      Immersion: ['check','x','x','x','x','x',''],
+      CPR:       ['x','x','x','x','x','x','']
+    };
+    let weeklyGridCursor = null; // lunes (Date) de la semana visible
+
+    function weeklyGridMonday(d) {
+      const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      const dow = (x.getDay() + 6) % 7; // lunes = 0
+      x.setDate(x.getDate() - dow);
+      return x;
+    }
+
+    function ensureWeeklyGrid() {
+      if (!appState.weeklyHabitGrid || typeof appState.weeklyHabitGrid !== 'object') {
+        appState.weeklyHabitGrid = { habits: WEEKLY_GRID_HABITS.slice(), weeks: {} };
+      }
+      if (!Array.isArray(appState.weeklyHabitGrid.habits) || appState.weeklyHabitGrid.habits.length === 0) {
+        appState.weeklyHabitGrid.habits = WEEKLY_GRID_HABITS.slice();
+      }
+      if (!appState.weeklyHabitGrid.weeks || typeof appState.weeklyHabitGrid.weeks !== 'object') {
+        appState.weeklyHabitGrid.weeks = {};
+      }
+      // Siembra única de la semana de papel 14-20 dic 2026 (solo si no existe)
+      if (!appState.weeklyHabitGrid.weeks[WEEKLY_GRID_SEED_WEEK]) {
+        appState.weeklyHabitGrid.weeks[WEEKLY_GRID_SEED_WEEK] = JSON.parse(JSON.stringify(WEEKLY_GRID_SEED));
+        saveState();
+      }
+      if (!weeklyGridCursor) weeklyGridCursor = weeklyGridMonday(new Date());
+    }
+
+    function moveWeeklyGridWeek(delta) {
+      ensureWeeklyGrid();
+      if (delta === 0) weeklyGridCursor = weeklyGridMonday(new Date());
+      else weeklyGridCursor.setDate(weeklyGridCursor.getDate() + delta * 7);
+      renderWeeklyGrid();
+    }
+
+    function cycleWeeklyGridCell(habit, dayIdx) {
+      ensureWeeklyGrid();
+      const weekKey = getLocalDateKey(weeklyGridCursor);
+      const weeks = appState.weeklyHabitGrid.weeks;
+      if (!weeks[weekKey]) weeks[weekKey] = {};
+      if (!Array.isArray(weeks[weekKey][habit])) weeks[weekKey][habit] = ['','','','','','',''];
+      const order = ['', 'check', 'circle', 'x'];
+      const cur = weeks[weekKey][habit][dayIdx] || '';
+      weeks[weekKey][habit][dayIdx] = order[(order.indexOf(cur) + 1) % order.length];
+      saveState();
+      renderWeeklyGrid();
+    }
+
+    function renderWeeklyGrid() {
+      const table = document.getElementById('weeklyGridTable');
+      if (!table) return;
+      ensureWeeklyGrid();
+      const weekKey = getLocalDateKey(weeklyGridCursor);
+      const week = appState.weeklyHabitGrid.weeks[weekKey] || {};
+      const dayNames = ['L','M','M','J','V','S','D'];
+      const todayKey = getLocalDateKey(new Date());
+      const fmt = d => d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+      const sunday = new Date(weeklyGridCursor); sunday.setDate(sunday.getDate() + 6);
+      document.getElementById('weeklyGridTitle').textContent =
+        'Semana del ' + fmt(weeklyGridCursor) + ' al ' + fmt(sunday) + ' de ' + sunday.getFullYear();
+
+      let html = '<table class="w-full text-center" style="border-collapse:separate;border-spacing:3px">';
+      html += '<tr><th class="text-left text-[11px] font-bold text-piedra dark:text-crema/70 pr-2">Hábito</th>';
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(weeklyGridCursor); d.setDate(d.getDate() + i);
+        const isToday = getLocalDateKey(d) === todayKey;
+        html += '<th class="text-[11px] font-bold ' + (isToday ? 'text-verdemar dark:text-pizarra' : 'text-piedra dark:text-crema/70') + '">' +
+          dayNames[i] + '<br><span class="font-medium">' + d.getDate() + '</span></th>';
+      }
+      html += '<th class="text-[11px] font-bold text-piedra dark:text-crema/70">✓</th></tr>';
+
+      let totalChecks = 0, totalMarked = 0;
+      appState.weeklyHabitGrid.habits.forEach(habit => {
+        const row = Array.isArray(week[habit]) ? week[habit] : [];
+        const checks = row.filter(v => v === 'check').length;
+        totalChecks += checks;
+        totalMarked += row.filter(v => v).length;
+        html += '<tr><td class="text-left text-xs font-semibold text-carbon dark:text-arena pr-2 whitespace-nowrap">' + esc(habit) + '</td>';
+        for (let i = 0; i < 7; i++) {
+          const v = row[i] || '';
+          const sym = v === 'check' ? '✓' : v === 'circle' ? '○' : v === 'x' ? '✕' : '';
+          const cls = v === 'check' ? 'text-amber-600 bg-amber-500/15 border-amber-500/40'
+            : v === 'circle' ? 'text-piedra dark:text-crema/80 bg-arena/70 dark:bg-nocheFondo border-crema dark:border-nocheBorde'
+            : v === 'x' ? 'text-red-500 bg-red-500/10 border-red-500/30'
+            : 'text-transparent bg-espuma dark:bg-nocheTarjeta border-crema dark:border-nocheBorde hover:bg-arena/70';
+          html += '<td><button onclick="cycleWeeklyGridCell(\'' + esc(habit) + '\',' + i + ')" ' +
+            'class="w-full h-[38px] rounded-lg border text-base font-bold transition ' + cls + '" ' +
+            'title="' + esc(habit) + ' — tocar para cambiar la marca">' + (sym || '·') + '</button></td>';
+        }
+        html += '<td class="text-xs font-bold text-carbon dark:text-arena">' + checks + '</td></tr>';
+      });
+      html += '</table>';
+      table.innerHTML = html;
+      document.getElementById('weeklyGridSummary').textContent =
+        totalMarked === 0 ? 'Semana sin marcas todavía. Toca una casilla para empezar.'
+        : totalChecks + ' checks esta semana · ' + totalMarked + ' casillas marcadas de ' + (appState.weeklyHabitGrid.habits.length * 7) + '.';
     }
 
     function renderAll() {
